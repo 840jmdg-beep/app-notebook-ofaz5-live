@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Notebook</title>
+<style>
+:root{--p:#ea580c;--bg:#f6f7fb;--sf:#ffffff;--bd:#e3e6ee;--tx:#1b1f2a;--mu:#6b7285}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--tx);display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--bd);background:var(--sf)}
+header .logo{width:30px;height:30px;border-radius:8px;background:var(--p);color:#fff;display:grid;place-items:center;font-weight:700}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .sp{flex:1}
+main{flex:1;overflow:auto;padding:18px;width:100%;max-width:880px;margin:0 auto}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--sf);color:var(--tx);border-radius:9px;padding:8px 13px;height:44px;display:inline-flex;align-items:center;justify-content:center}
+button:hover{border-color:var(--p)}
+button.pri{background:var(--p);border-color:var(--p);color:#fff}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--sf);border:1px solid var(--bd);border-radius:9px;padding:9px 11px;outline:none;height:44px;width:100%;box-sizing:border-box}
+input:focus,select:focus,textarea:focus{border-color:var(--p)}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px;position:relative}
+.row{display:flex;gap:8px;align-items:center}
+.muted{color:var(--mu);font-size:13px}
+.empty{text-align:center;color:var(--mu);padding:40px 0}
+.wrap{flex:1;display:flex;min-height:0}aside{width:270px;border-right:1px solid var(--bd);padding:12px;overflow:auto;background:var(--sf)}
+.ni{padding:10px;border-radius:10px;cursor:pointer;margin-top:6px}.ni:hover{background:var(--bg)}.ni.on{background:color-mix(in srgb,var(--p) 14%,transparent)}
+.ni b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ni small{color:var(--mu);font-size:12px}
+section{flex:1;display:flex;flex-direction:column;gap:10px;padding:16px}#ti{font-size:22px;font-weight:600;border:none;background:none;padding:4px}
+#bo{flex:1;resize:none;line-height:1.6;font-size:15px}@media(max-width:640px){.wrap{flex-direction:column}aside{width:auto;max-height:40vh}}
+/* Toast Notification */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(100%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;opacity:0;transition:all .3s ease-out;z-index:999}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+</style>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#ea580c"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<body>
+<header><div class="logo">N</div><h1>Notebook</h1><div class="sp"></div><span class="muted" id="hdr"></span></header>
+<div class="wrap"><aside><div class="row"><input id="q" placeholder="Search notes" style="flex:1"><button class="pri" id="new">＋</button></div><div id="nl"></div></aside>
+<section id="ed"><input id="ti" placeholder="Title"><textarea id="bo" placeholder="Start writing…"></textarea>
+<div class="row"><span class="muted" id="st"></span><span style="flex:1"></span><button id="exp">Export .txt</button><button id="del">Delete</button></section></div>
+<div id="toast" class="toast">Saved ✓</div>
+<script>
+(function notesApp(cfg) {
+  const S = { get() { try { return JSON.parse(localStorage.getItem(cfg.key)) || []; } catch { return []; } }, set(v) { localStorage.setItem(cfg.key, JSON.stringify(v)); } };
+  let notes = S.get(), cur = null;
+  const $ = s => document.querySelector(s);
+  
+  // Helper to format word count
+  function getWordCount(text) {
+    if (!text) return '0';
+    const trimmed = text.trim();
+    if (trimmed.length === 0) return '0';
+    // Split by whitespace and filter empty strings
+    return trimmed.split(/\s+/).length;
+  }
+
+  function list() {
+    const q = $('#q').value.toLowerCase();
+    $('#nl').innerHTML = '';
+    notes.filter(n => (n.title + n.body).toLowerCase().includes(q)).forEach(n => {
+      const d = document.createElement('div'); d.className = 'ni' + (n === cur ? ' on' : '');
+      // Updated content to include word count
+      d.innerHTML = '<b></b><small></small>';
+      d.querySelector('b').textContent = n.title || 'Untitled';
+      const wc = getWordCount(n.body);
+      d.querySelector('small').textContent = `${new Date(n.at).toLocaleString()} • ${wc} words`;
+      d.onclick = () => open(n); $('#nl').appendChild(d);
+    });
+    $('#hdr').textContent = notes.length + ' notes';
+  }
+  
+  function open(n) { cur = n; $('#ti').value = n.title; $('#bo').value = n.body; $('#ed').style.display = ''; list(); }
+  
+  function save() { 
+    if (!cur) return; 
+    cur.title = $('#ti').value; 
+    cur.body = $('#bo').value; 
+    cur.at = Date.now();
+    notes.sort((a, b) => b.at - a.at); 
+    S.set(notes); 
+    list(); 
+    $('#st').textContent = 'Saved ✓'; 
+  }
+  
+  let tm; 
+  const later = () => { 
+    $('#st').textContent = 'Saving…'; 
+    clearTimeout(tm); 
+    tm = setTimeout(save, 400); 
+  };
+  
+  // Toast notification logic
+  function showToast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  $('#new').onclick = () => { 
+    const n = { title: '', body: '', at: Date.now() }; 
+    notes.unshift(n); 
+    open(n); 
+    $('#ti').focus(); 
+  };
+  
+  $('#del').onclick = () => { 
+    if (!cur || !confirm('Delete this note?')) return; 
+    notes = notes.filter(n => n !== cur); 
+    cur = null; 
+    S.set(notes); 
+    $('#ed').style.display = 'none'; 
+    list(); 
+  };
+  
+  $('#exp').onclick = () => { 
+    if (!cur) return; 
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([cur.title + '\n\n' + cur.body], { type: 'text/plain' })); 
+    a.download = (cur.title || 'note') + '.txt'; 
+    a.click(); 
+  };
+  
+  $('#ti').oninput = later; 
+  $('#bo').oninput = later; 
+  $('#q').oninput = list;
+  
+  $('#ed').style.display = 'none'; 
+  list(); 
+  if (notes[0]) open(notes[0]);
+})({"key":"ac-notebook","name":"Notebook","features":["save"]});
+</script>
+<script>(function(){
+var A={id:"notebook-ofaz5",version:2,feed:"https://840jmdg-beep.github.io/app-notebook-ofaz5/"};window.__APP__=A;
+var P=new URLSearchParams(location.search).get('platform')||(window.AppCreatorHost?'android':'web');
+function check(){if(navigator.onLine===false)return;
+fetch(A.feed+'version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(v){if(v&&+v.version>A.version)show(v)}).catch(function(){})}
+function show(v){if(document.getElementById('__upd'))return;
+var b=document.createElement('div');b.id='__upd';b.setAttribute('role','status');
+b.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:12px;max-width:calc(100% - 24px);padding:10px 10px 10px 16px;border-radius:14px;background:#111827;color:#fff;font:14px/1.3 system-ui,sans-serif;box-shadow:0 10px 30px #0006';
+var t=document.createElement('span');t.textContent='Update available (v'+v.version+')';
+var go=document.createElement('button');go.type='button';go.textContent='Update';
+go.style.cssText='min-height:40px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:#111827;font:600 14px system-ui,sans-serif;cursor:pointer';
+var x=document.createElement('button');x.type='button';x.textContent='\u2715';x.setAttribute('aria-label','Dismiss');
+x.style.cssText='min-height:40px;min-width:40px;border:0;border-radius:10px;background:transparent;color:#fff;font-size:16px;cursor:pointer';
+x.onclick=function(){b.remove()};
+go.onclick=function(){
+ if(window.AppCreatorHost&&AppCreatorHost.update){go.disabled=true;go.textContent='Updating\u2026';AppCreatorHost.update(A.feed);return}
+ if(P==='windows'){t.textContent='Close and reopen the app to finish updating.';go.remove();return}
+ if(location.href.indexOf(A.feed)===0){go.disabled=true;go.textContent='Updating\u2026';
+  var done=function(){location.reload()};
+  if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update()}).then(done,done);else done();return}
+ window.open(A.feed,'_blank')};
+b.append(t,go,x);document.body.appendChild(b)}
+window.addEventListener('load',function(){setTimeout(check,2500);setInterval(check,1800000)});
+window.addEventListener('online',check);
+})();</script><script>if('serviceWorker' in navigator && location.protocol.startsWith('http') && !/platform=(android|windows)/.test(location.search))navigator.serviceWorker.register('sw.js').catch(()=>{});</script></body>
+</html>
